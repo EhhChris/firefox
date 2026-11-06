@@ -958,7 +958,8 @@ class ContentParent final : public PContentParent,
   mozilla::ipc::IPCResult RecvSetClipboard(
       const IPCTransferable& aTransferable,
       const nsIClipboard::ClipboardType& aWhichClipboard,
-      const MaybeDiscarded<WindowContext>& aRequestingWindowContext);
+      const MaybeDiscarded<WindowContext>& aRequestingWindowContext,
+      bool aHasValidTransientUserGestureActivation);
 
   template <typename GetClipboardDataFunction>
   nsresult GetClipboardDataInternal(

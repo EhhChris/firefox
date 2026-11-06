@@ -1241,7 +1241,9 @@ parent:
 
     // Places the items within dataTransfer on the clipboard.
     async SetClipboard(IPCTransferable aTransferable,
-                       ClipboardType aWhichClipboard, MaybeDiscardedWindowContext aRequestingWindowContext);
+                       ClipboardType aWhichClipboard,
+                       MaybeDiscardedWindowContext aRequestingWindowContext,
+                       bool aHasValidTransientUserGestureActivation);
 
     // Given a list of supported types, returns the clipboard data for the
     // first type that matches.
