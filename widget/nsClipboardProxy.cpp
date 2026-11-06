@@ -46,8 +46,12 @@ nsClipboardProxy::SetData(nsITransferable* aTransferable,
   IPCTransferable ipcTransferable;
   nsContentUtils::TransferableToIPCTransferable(aTransferable, &ipcTransferable,
                                                 false, nullptr);
+  const bool hasValidTransientUserGestureActivation =
+      aWindowContext && aWindowContext->IsInProcess() &&
+      aWindowContext->HasValidTransientUserGestureActivation();
   child->SendSetClipboard(std::move(ipcTransferable), aWhichClipboard,
-                          aWindowContext);
+                          aWindowContext,
+                          hasValidTransientUserGestureActivation);
   return NS_OK;
 }
 
