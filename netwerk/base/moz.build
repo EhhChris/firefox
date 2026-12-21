@@ -126,6 +126,7 @@ XPIDL_SOURCES += [
 XPIDL_MODULE = "necko"
 
 EXPORTS += [
+    "DenBrowserAttest.h",
     "netCore.h",
     "nsASocketHandler.h",
     "nsAsyncRedirectVerifyHelper.h",
@@ -252,6 +253,10 @@ UNIFIED_SOURCES += [
     "Tickler.cpp",
     "TLSServerSocket.cpp",
     "TRRLoadInfo.cpp",
+]
+
+SOURCES += [
+    "DenBrowserAttest.cpp",
 ]
 
 if CONFIG["FUZZING"]:
