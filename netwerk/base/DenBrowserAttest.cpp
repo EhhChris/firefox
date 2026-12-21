@@ -36,6 +36,8 @@
 
 #include "DenBrowserAttest.h"
 
+#include "cert.h"
+#include "certt.h"
 #include "keyhi.h"
 #include "kyber.h"
 #include "mozilla/Base64.h"
@@ -59,6 +61,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <cstring>
 #include <iterator>  // std::size
 
 namespace denbrowser {
@@ -598,6 +601,76 @@ nsresult AddAttestHeaders(mozilla::net::nsHttpRequestHead& aHead, nsIURI* aURI,
   (void)aHead.SetHeader("X-DenBrowser-Token"_ns, tokenB64, false);
 
   return NS_OK;
+}
+
+// ── Proxy SPKI pin verification ──────────────────────────────────────────────
+//
+// The browser refuses to complete a TLS handshake to a proxy's domain unless
+// the leaf cert's SubjectPublicKeyInfo sha384 matches the pin recorded for
+// that proxy in the build-time table above.
+
+static constexpr size_t kSpkiPinBytes = 48;
+
+static nsresult Sha384OfLeafSpki(mozilla::Span<const uint8_t> aCertDer,
+                                 uint8_t aOut[kSpkiPinBytes]) {
+  if (aCertDer.IsEmpty()) return NS_ERROR_INVALID_ARG;
+
+  SECItem certItem = {siBuffer,
+                      const_cast<uint8_t*>(aCertDer.Elements()),
+                      static_cast<unsigned int>(aCertDer.Length())};
+  // CERT_NewTempCertificate, not CERT_DecodeDERCertificate: the latter is not
+  // exported from nss3.dll (absent from security/nss/lib/nss/nss.def).
+  mozilla::UniqueCERTCertificate cert(CERT_NewTempCertificate(
+      CERT_GetDefaultCertDB(), &certItem, nullptr, false, true));
+  if (!cert) return NS_ERROR_FAILURE;
+
+  // As in RFC 7469, the pin covers the whole SubjectPublicKeyInfo, so re-encode it.
+  SECItem* spkiDer = SEC_ASN1EncodeItem(
+      nullptr, nullptr, &cert->subjectPublicKeyInfo,
+      SEC_ASN1_GET(CERT_SubjectPublicKeyInfoTemplate));
+  if (!spkiDer) return NS_ERROR_FAILURE;
+
+  SECStatus rv =
+      PK11_HashBuf(SEC_OID_SHA384, aOut, spkiDer->data, spkiDer->len);
+  SECITEM_FreeItem(spkiDer, PR_TRUE);
+  return (rv == SECSuccess) ? NS_OK : NS_ERROR_FAILURE;
+}
+
+bool VerifyProxyPin(const nsACString& aHost,
+                    mozilla::Span<const uint8_t> aLeafCertDer) {
+  int32_t proxyIndex = FindProxyForHost(aHost);
+  if (proxyIndex < 0) return true;
+
+  const DenProxyEntry& entry = kDenProxies[proxyIndex];
+  if (!entry.mSpkiPin) {
+    MOZ_LOG(sLog, mozilla::LogLevel::Warning,
+            ("DenBrowserAttest: proxy \"%s\" has no TLS pin configured — "
+             "host=%s is not pin-checked.",
+             entry.mName, nsPromiseFlatCString(aHost).get()));
+    return true;
+  }
+
+  uint8_t hash[kSpkiPinBytes];
+  if (NS_FAILED(Sha384OfLeafSpki(aLeafCertDer, hash))) {
+    MOZ_LOG(sLog, mozilla::LogLevel::Error,
+            ("DenBrowserAttest: SPKI hashing failed for host=%s (proxy "
+             "\"%s\") — pin REJECT.",
+             nsPromiseFlatCString(aHost).get(), entry.mName));
+    return false;
+  }
+
+  if (std::memcmp(hash, entry.mSpkiPin, sizeof(hash)) != 0) {
+    MOZ_LOG(sLog, mozilla::LogLevel::Error,
+            ("DenBrowserAttest: SPKI pin MISMATCH for host=%s (proxy \"%s\") "
+             "— aborting TLS.",
+             nsPromiseFlatCString(aHost).get(), entry.mName));
+    return false;
+  }
+  return true;
+}
+
+bool IsProxyHost(const nsACString& aHost) {
+  return FindProxyForHost(aHost) >= 0;
 }
 
 }  // namespace denbrowser

@@ -102,6 +102,7 @@
 #include "ScopedNSSTypes.h"
 #include "SharedCertVerifier.h"
 #include "VerifySSLServerCertChild.h"
+#include "DenBrowserAttest.h"  // denbrowser::VerifyProxyPin
 #include "cert.h"
 #include "mozilla/Assertions.h"
 #include "mozilla/RefPtr.h"
@@ -964,6 +965,20 @@ SECStatus AuthCertificateHook(void* arg, PRFileDesc* fd, PRBool checkSig,
 
   nsTArray<nsTArray<uint8_t>> peerCertsBytes =
       CreateCertBytesArray(peerCertChain);
+
+  // DenBrowser: a proxy host has to present the key pinned for it at build time.
+  // This runs before any application data is sent.  Having no certificate at all
+  // counts as a mismatch.
+  mozilla::Span<const uint8_t> leafCertDer =
+      peerCertsBytes.IsEmpty()
+          ? mozilla::Span<const uint8_t>()
+          : mozilla::Span<const uint8_t>(peerCertsBytes[0]);
+  if (!denbrowser::VerifyProxyPin(socketInfo->GetHostName(), leafCertDer)) {
+    MOZ_LOG(gPIPNSSLog, LogLevel::Error,
+            ("[%p] DenBrowser proxy pin failed; aborting handshake\n", fd));
+    PR_SetError(SSL_ERROR_BAD_CERTIFICATE, 0);
+    return SECFailure;
+  }
 
   // SSL_PeerStapledOCSPResponses will never return a non-empty response if
   // OCSP stapling wasn't enabled because libssl wouldn't have let the server

@@ -6,6 +6,8 @@
 #define DenBrowserAttest_h__
 
 #include "nscore.h"
+#include "mozilla/Span.h"
+#include "nsStringFwd.h"
 
 class nsIInputStream;
 class nsIURI;
@@ -66,6 +68,18 @@ namespace denbrowser {
 nsresult AddAttestHeaders(mozilla::net::nsHttpRequestHead& aHead, nsIURI* aURI,
                           nsIInputStream* aUploadStream,
                           uint64_t aUploadLength);
+
+/**
+ * Whether a TLS handshake with `aHost` may go on.  False when the host has a pin
+ * and the key in `aLeafCertDer` doesn't match it or can't be hashed.
+ */
+bool VerifyProxyPin(const nsACString& aHost,
+                    mozilla::Span<const uint8_t> aLeafCertDer);
+
+/**
+ * Whether a proxy in the build-time table serves `aHost`.  Safe on any thread.
+ */
+bool IsProxyHost(const nsACString& aHost);
 
 }  // namespace denbrowser
 

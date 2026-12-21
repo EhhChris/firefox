@@ -5,6 +5,7 @@
 
 #include "CommonSocketControl.h"
 
+#include "DenBrowserAttest.h"  // denbrowser::IsProxyHost
 #include "PublicKeyPinningService.h"
 #include "SharedCertVerifier.h"
 #include "mozilla/ErrorResult.h"
@@ -196,6 +197,13 @@ CommonSocketControl::IsAcceptableForHost(const nsACString& hostname,
   // need to be considered. They are joinable.
   if (hostname.Equals(GetHostName())) {
     *_retval = true;
+    return NS_OK;
+  }
+
+  // DenBrowser: don't reuse a connection for another hostname when either one is
+  // a proxy host.  Its pin and TLS settings were chosen for the first hostname.
+  if (denbrowser::IsProxyHost(hostname) ||
+      denbrowser::IsProxyHost(GetHostName())) {
     return NS_OK;
   }
 
