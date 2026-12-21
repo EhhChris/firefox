@@ -6,6 +6,8 @@
 
 #include "WebSocketChannel.h"
 
+#include "DenBrowserSiteFilter.h"
+
 #include "WebSocketConnectionBase.h"
 #include "WebSocketFrame.h"
 #include "WebSocketLog.h"
@@ -3563,6 +3565,14 @@ WebSocketChannel::AsyncOpenNative(nsIURI* aURI, const nsACString& aOrigin,
     mServerTransportProvider = nullptr;
 
     return NS_OK;
+  }
+
+  // DenBrowser: apply the site filter here, before the code below looks up the
+  // hostname.  The HTTP channel's own check would come after that DNS query.
+  if (!denbrowser::SiteAllowed(mURI)) {
+    LOG(("WebSocketChannel::AsyncOpen blocked %s by DenBrowser site filter\n",
+         mURI->GetSpecOrDefault().get()));
+    return NS_ERROR_BLOCKED_BY_POLICY;
   }
 
   mURI->GetHostPort(mHost);
